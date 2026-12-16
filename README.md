@@ -77,13 +77,75 @@ Cloudwatch log sync are namspaced by module.
 
 **Be certain to use unique  `namespace`/`env` combinations, to avoid conflict with other instances of this module.
 
+**Run the Forwarder without a stored API key**
+
+```
+module "datadog" {
+  source                         = "scribd/datadog/aws"
+  version                        = "~>5"
+  forwarder_keyless              = true
+  dd_forwarder_template_version  = "5.4.21"
+  create_elb_logs_bucket         = false
+  enable_datadog_aws_integration = false
+  env                            = "prod"
+  namespace                      = "project_foo"
+
+  cloudwatch_log_groups = ["cloudwatch_log_group_1", "cloudwatch_log_group_2"]
+}
+```
+
+With `forwarder_keyless`, the Forwarder exchanges its execution role's AWS
+credentials for a Datadog API key through
+[Workload Identity Federation](https://docs.datadoghq.com/account_management/workload_identity_federation/).
+The module reads the organization UUID from the Datadog provider and creates the
+intake mapping for the Forwarder's role.
+
+| `forwarder_keyless` | `datadog_api_key` | `create_forwarder_intake_mapping` | API key in Secrets Manager and state | Intake mapping | Datadog permissions for the provider's identity |
+| --- | --- | --- | --- | --- | --- |
+| `false` (default) | set | ignored | yes | none | none for the Forwarder |
+| `false` | not set | ignored | plan fails | — | — |
+| `true` | not set | `true` (default) | no | created by the module | `workload_identity_federation_read` and `workload_identity_federation_write` |
+| `true` | set | `true` (default) | yes, as the cold-start fallback | created by the module | `workload_identity_federation_read` and `workload_identity_federation_write` |
+| `true` | not set | `false` | no | created by you | none for the Forwarder |
+| `true` | set | `false` | yes, as the cold-start fallback | created by you | none for the Forwarder |
+
+- Every `true` row needs Forwarder template 5.4.21 or later, as a
+  `MAJOR.MINOR.PATCH` version, and an AWS account integrated with Datadog.
+  Datadog's intake-mapping API is in public beta, and Workload Identity
+  Federation is not available on the Datadog for Government sites.
+- Reading the organization UUID needs no Datadog permission, and the Forwarder's
+  role needs no extra AWS permission: it signs its own identity request.
+- A fallback key must be known at plan time.
+- When you create the mapping yourself, whatever manages it needs the same two
+  permissions, and it must cover
+  `arn:aws:sts::<account-id>:assumed-role/<datadog_forwarder_role_name>/*`.
+  Until it exists, a Forwarder without a fallback key cannot start.
+- Log subscriptions and S3 triggers are created after the mapping, but Datadog
+  can take a few minutes to honour a new one.
+- `enable_datadog_aws_integration` needs the same Datadog access as in 4.x; it
+  is one way to meet the integration requirement above.
+
 ## Module Versions
 
+**Version 5.x.x** and greater require tofu/terraform version >= 1.2.0, AWS provider >= 5.13 and Datadog provider ~> 4.30.  
 **Version 4.x.x** and greater require tofu/terraform version >= 1.1.5, AWS provider > 4.0.0 and Datadog provider 4.x.  
 **Version 3.x.x** and greater require terraform version > 0.13.x and AWS provider > 4.0.0.  
 **Version 2.x.x** and greater require terraform version > 0.13.x and AWS provider < 4.0.0.  
 **Version 1.x.x** is the latest version that support terraform version 0.12.x and AWS provider < 4.0.0.  
 When using this module, please be sure to [pin to a compatible version](https://opentofu.org/docs/language/modules/sources/#selecting-a-revision).
+
+## Upgrading from 4.x to 5.x
+
+- Raise the providers with `tofu init -upgrade`: Datadog `~> 4.30` and AWS
+  `>= 5.13`, which applies to the whole root module; tofu/terraform must be
+  `>= 1.2.0`.
+- A Forwarder that keeps its API key needs nothing else: `moved` blocks shift
+  the key secret to new addresses, so the plan replaces nothing.
+- Going keyless is opt-in through `forwarder_keyless`; see the table under
+  [Usage](#usage) for what each combination needs.
+- To move an existing Forwarder to keyless, follow
+  [MIGRATION.md](MIGRATION.md#4x-to-5x): enable it with the key kept, confirm
+  the Forwarder obtains its own key, then drop the key.
 
 ## Upgrading from 3.x to 4.x
 
