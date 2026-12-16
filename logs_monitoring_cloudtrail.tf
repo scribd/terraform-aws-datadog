@@ -17,4 +17,6 @@ resource "aws_s3_bucket_notification" "ctbucket-notification-dd-log" {
     lambda_function_arn = aws_cloudformation_stack.datadog-forwarder.outputs.DatadogForwarderArn
     events              = ["s3:ObjectCreated:*"]
   }
+
+  depends_on = [datadog_aws_wif_intake_mapping.forwarder]
 }

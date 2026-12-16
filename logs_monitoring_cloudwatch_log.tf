@@ -5,6 +5,8 @@ resource "aws_cloudwatch_log_subscription_filter" "test_lambdafunction_logfilter
   filter_pattern  = ""
   destination_arn = aws_cloudformation_stack.datadog-forwarder.outputs.DatadogForwarderArn
   distribution    = "Random"
+
+  depends_on = [datadog_aws_wif_intake_mapping.forwarder]
 }
 
 resource "aws_lambda_permission" "allow_cloudwatch_logs_to_call_dd_lambda_handler" {

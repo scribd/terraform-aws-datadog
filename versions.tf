@@ -1,15 +1,15 @@
 terraform {
-  required_version = ">= 1.1.5"
+  required_version = ">= 1.2.0"
 
   required_providers {
     datadog = {
       source  = "DataDog/datadog"
-      version = "~> 4.0"
+      version = "~> 4.30"
     }
 
     aws = {
       source  = "hashicorp/aws"
-      version = ">= 4.0"
+      version = ">= 5.13"
     }
   }
 }

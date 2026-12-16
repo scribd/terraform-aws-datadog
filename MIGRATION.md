@@ -1,5 +1,50 @@
 # Migration guide
 
+## 4.x to 5.x
+
+| | 4.x | 5.x |
+| --- | --- | --- |
+| Datadog provider | `~> 4.0` | `~> 4.30` |
+| AWS provider | `>= 4.0` | `>= 5.13` |
+| tofu/terraform | `>= 1.1.5` | `>= 1.2.0` |
+| `datadog_api_key` | required | optional with `forwarder_keyless` |
+
+### Keeping the API key
+
+Bump the module and run `tofu init -upgrade` to take the Datadog provider to
+4.30 or later and the AWS provider to 5.13 or later. The module's plan moves the key secret and its version to `[0]`
+addresses and changes nothing else.
+
+### Moving an existing Forwarder to `forwarder_keyless`
+
+The Datadog provider's identity needs `workload_identity_federation_write`,
+and the AWS account must be integrated with Datadog. Forwarder templates before
+5.4.21 cannot run keyless, and from the module's default 3.x template this
+crosses Forwarder 4.0 and 5.0; see Datadog's
+[upgrade notes](https://github.com/DataDog/datadog-serverless-functions/blob/master/aws/logs_monitoring/README.md#upgrade-to-a-new-version). From 5.0, `ExcludeAtMatch` matches the log message
+only, so rewrite a `log_exclude_at_match` that matched JSON fields.
+
+Do not drop the key in the same apply that first takes a Forwarder to 5.x:
+an earlier 5.x apply records the order that keeps the key's secret until the
+stack stops reading it, and without one the secret is deleted first.
+
+1. Set `forwarder_keyless = true` and `dd_forwarder_template_version = "5.4.21"`
+   (or later) and keep `datadog_api_key`, then apply. The stack update and the
+   intake mapping land in the same apply; a Forwarder that starts before the
+   mapping takes effect falls back to the key.
+2. Wait a few minutes, invoke the Forwarder, and check its log for
+   `Obtained a Datadog API key through delegated auth`. If it logs
+   `Delegated auth failed, falling back` instead, it still depends on the key:
+   fix that before going on.
+3. Remove `datadog_api_key`, then apply. The stack stops reading the module's
+   key secret, and the module deletes it afterwards.
+
+The module ignores changes to `DdApiKey`, which CloudFormation reports masked,
+so after step 3 the stack keeps receiving `****` for it and the template stores
+that in a secret of its own. It is not a usable key, and the Forwarder does not
+read it while Workload Identity Federation works. A Forwarder created with
+`forwarder_keyless` and no key has neither.
+
 ## 3.x to 4.x
 
 Module 4.0.0 moves to Datadog provider 4.x, which **removed** the
@@ -41,19 +86,12 @@ starts importing every host, which shows up on your bill.
 
 ### Why you cannot just bump the version
 
-`datadog_integration_aws_account` is a different resource address, so OpenTofu
-sees the old resource as gone and the new one as absent. Applying without
-migrating state does this:
-
-- **Destroys the AWS integration in Datadog**, taking metric collection with it.
-- **Recreates it with a new external ID**, because the ID is generated
-  server-side when the integration is created.
-- Leaves the IAM role trust policy pointing at the old external ID until the same
-  apply updates it, so `sts:AssumeRole` fails in the window between.
-
-Metrics gaps and `Datadog is not authorized to perform action sts:AssumeRole`
-follow. Importing avoids all of it: the existing integration is adopted as-is and
-keeps its external ID.
+`datadog_integration_aws_account` is a different resource type, and provider 4.x
+has no schema for the old `datadog_integration_aws`. While the old resource is in
+state, every 4.x plan stops with `no schema available for
+module.datadog.datadog_integration_aws.core[0] while reading state` (checked on
+OpenTofu 1.12.6). Removing it from state and importing the existing integration
+adopts it as-is, keeping its external ID.
 
 ### Before you start
 
@@ -66,6 +104,15 @@ keeps its external ID.
   apply from the old code would try to destroy it.
 
 ### Migration procedure
+
+**Coming from 3.5.0**, skip steps 1 and 2: 3.5.0 has already removed
+`datadog_integration_aws` from state, without touching the integration in
+Datadog. For step 3, translate from the full step 4 API response, or from your
+3.x variables if you kept them. In step 5 the external-ID check is that the plan
+shows no change to `aws_iam_role.datadog-integration`, since 3.5.0 already wrote
+the live ID into its trust policy. Rollback before step 6 is reverting the 4.x
+arguments, pinning `~> 3.5.0`, `tofu init -upgrade`, and `tofu state rm` of the
+4.x resource; there is nothing to re-import.
 
 Run these from the root module that calls `scribd/datadog/aws`, not from the
 module itself. `module.datadog` below is the module's label in your root config —
@@ -437,8 +484,9 @@ too — this just lets you know before you start.
 
 ### Rollback
 
-Before you apply in step 6, rollback is pinning `version = "~>3"` again and
-re-importing the old resource.
+Before you apply in step 6, rollback is pinning the 3.x release you came from
+(3.4.0 or earlier; not `~> 3`, which resolves to 3.5.0) and re-importing the old
+resource. Coming from 3.5.0, see the note above the procedure.
 
 Revert the `module` block's arguments to their 3.x names at the same time as the
 version pin. 3.x does not declare `included_regions`, `metrics_*`, `resources_*`,
@@ -457,9 +505,9 @@ takes the external ID from an `EXTERNAL_ID` environment variable because the v1
 API does not return it. This module always names the role
 `datadog-integration-role`.
 
-That external ID is the one thing you cannot recover after the fact, which is
-the real reason step 1 is not optional. Nothing in Datadog changed up to this
-point, so with it in hand this is a clean revert.
+Step 1 is the simplest source of that external ID; the step 4 API response and
+the current IAM role trust policy carry it too. Nothing in Datadog changed up to
+this point, so with it in hand this is a clean revert.
 
 After you apply, rollback means the same steps plus whatever the apply changed in
 Datadog, which is why step 5 is worth doing carefully.
@@ -486,7 +534,7 @@ In 4.x it is
 `datadog_integration_aws_account.core[0].auth_config.aws_auth_config_role.external_id`,
 with no index on the nested blocks.
 
-**Plan wants to destroy and recreate the integration** — the import in step 4 did
+**Plan wants to create the integration** — the import in step 4 did
 not land. Check `tofu state list` includes
 `module.datadog.datadog_integration_aws_account.core[0]`. Do not apply.
 
