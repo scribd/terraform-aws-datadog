@@ -127,11 +127,15 @@ intake mapping for the Forwarder's role.
 
 ## Module Versions
 
-**Version 5.x.x** and greater require tofu/terraform version >= 1.2.0, AWS provider >= 5.13 and Datadog provider ~> 4.30.  
-**Version 4.x.x** and greater require tofu/terraform version >= 1.1.5, AWS provider > 4.0.0 and Datadog provider 4.x.  
-**Version 3.x.x** and greater require terraform version > 0.13.x and AWS provider > 4.0.0.  
-**Version 2.x.x** and greater require terraform version > 0.13.x and AWS provider < 4.0.0.  
-**Version 1.x.x** is the latest version that support terraform version 0.12.x and AWS provider < 4.0.0.  
+| Module | tofu/terraform | AWS provider | Datadog provider |
+| --- | --- | --- | --- |
+| 5.x | `>= 1.2.0` | `>= 5.13` | `~> 4.30` |
+| 4.x | `>= 1.1.5` | `>= 4.0` | `~> 4.0` |
+| 3.5.x | `>= 1.10` | `>= 4.0` | `>= 3.75, < 4` |
+| 3.0 to 3.4 | `>= 0.13`, capped below 1.3 in 3.0 and below 1.4 through 3.2.1 | `>= 4.0` | `>= 2.10, < 4` |
+| 2.x | `>= 0.13`, cap raised from below 0.14 to below 1.3 | `< 4.0` (not pinned before 2.6.1, then `>= 3.0, < 4`) | `>= 2.10, < 3` (`< 4` from 2.7.0) |
+| 1.x | 0.12 (`>= 0.12, < 0.14` from 1.3.3) | `< 4.0`, not pinned | `>= 2.10, < 3` (not pinned before 1.2.1) |
+
 When using this module, please be sure to [pin to a compatible version](https://opentofu.org/docs/language/modules/sources/#selecting-a-revision).
 
 ## Upgrading from 4.x to 5.x
@@ -149,15 +153,27 @@ When using this module, please be sure to [pin to a compatible version](https://
 
 ## Upgrading from 3.x to 4.x
 
-Datadog provider 4.0.0 removed `datadog_integration_aws`, so this module now
-declares `datadog_integration_aws_account` instead. There is no state upgrader,
-so **every consumer must migrate state by hand before the next apply** —
-otherwise the plan destroys the integration and recreates it, rotating the
-external ID and breaking metric collection until the IAM trust policy catches
-up.
-
-See [MIGRATION.md](MIGRATION.md) for the procedure, the variable translation and
-the full 3.x-to-4.x namespace name mapping.
+- Datadog provider 4.0.0 removed `datadog_integration_aws`, and 4.x declares
+  `datadog_integration_aws_account` instead, with no state upgrader. This only
+  matters with `enable_datadog_aws_integration = true` (the default);
+  log-shipping-only callers just bump the version.
+- **Go through the bridge release 3.5.0 first.** From below 3.4, apply
+  `~> 3.4.0` before it, so the bridge apply does nothing but drop the
+  integration from state.
+  Applying 3.5.0 drops the old
+  `datadog_integration_aws` from state without touching the integration in
+  Datadog, and the IAM trust policy reads the live external ID. It needs
+  tofu/terraform `>= 1.10`, Datadog provider `>= 3.75, < 4` and an account
+  that is already integrated, and is one-way: going back below 3.5.0 means
+  re-importing the integration.
+- Then bump to 4.x and import the integration as
+  `datadog_integration_aws_account`, starting at step 3 of
+  [MIGRATION.md](MIGRATION.md#3x-to-4x).
+- Without the bridge, remove the old resource from state by hand before the
+  first 4.x plan ([MIGRATION.md](MIGRATION.md#3x-to-4x), steps 1 and 2);
+  otherwise the plan fails, because provider 4.x has no schema for it.
+- `~> 3` resolves to 3.5.0. To keep managing the old integration on 3.x, pin
+  `~> 3.4.0` before applying 3.5.0.
 
 ## Examples
 

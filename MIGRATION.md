@@ -86,19 +86,12 @@ starts importing every host, which shows up on your bill.
 
 ### Why you cannot just bump the version
 
-`datadog_integration_aws_account` is a different resource address, so OpenTofu
-sees the old resource as gone and the new one as absent. Applying without
-migrating state does this:
-
-- **Destroys the AWS integration in Datadog**, taking metric collection with it.
-- **Recreates it with a new external ID**, because the ID is generated
-  server-side when the integration is created.
-- Leaves the IAM role trust policy pointing at the old external ID until the same
-  apply updates it, so `sts:AssumeRole` fails in the window between.
-
-Metrics gaps and `Datadog is not authorized to perform action sts:AssumeRole`
-follow. Importing avoids all of it: the existing integration is adopted as-is and
-keeps its external ID.
+`datadog_integration_aws_account` is a different resource type, and provider 4.x
+has no schema for the old `datadog_integration_aws`. While the old resource is in
+state, every 4.x plan stops with `no schema available for
+module.datadog.datadog_integration_aws.core[0] while reading state` (checked on
+OpenTofu 1.12.6). Removing it from state and importing the existing integration
+adopts it as-is, keeping its external ID.
 
 ### Before you start
 
@@ -111,6 +104,15 @@ keeps its external ID.
   apply from the old code would try to destroy it.
 
 ### Migration procedure
+
+**Coming from 3.5.0**, skip steps 1 and 2: 3.5.0 has already removed
+`datadog_integration_aws` from state, without touching the integration in
+Datadog. For step 3, translate from the full step 4 API response, or from your
+3.x variables if you kept them. In step 5 the external-ID check is that the plan
+shows no change to `aws_iam_role.datadog-integration`, since 3.5.0 already wrote
+the live ID into its trust policy. Rollback before step 6 is reverting the 4.x
+arguments, pinning `~> 3.5.0`, `tofu init -upgrade`, and `tofu state rm` of the
+4.x resource; there is nothing to re-import.
 
 Run these from the root module that calls `scribd/datadog/aws`, not from the
 module itself. `module.datadog` below is the module's label in your root config —
@@ -482,8 +484,9 @@ too — this just lets you know before you start.
 
 ### Rollback
 
-Before you apply in step 6, rollback is pinning `version = "~>3"` again and
-re-importing the old resource.
+Before you apply in step 6, rollback is pinning the 3.x release you came from
+(3.4.0 or earlier; not `~> 3`, which resolves to 3.5.0) and re-importing the old
+resource. Coming from 3.5.0, see the note above the procedure.
 
 Revert the `module` block's arguments to their 3.x names at the same time as the
 version pin. 3.x does not declare `included_regions`, `metrics_*`, `resources_*`,
@@ -502,9 +505,9 @@ takes the external ID from an `EXTERNAL_ID` environment variable because the v1
 API does not return it. This module always names the role
 `datadog-integration-role`.
 
-That external ID is the one thing you cannot recover after the fact, which is
-the real reason step 1 is not optional. Nothing in Datadog changed up to this
-point, so with it in hand this is a clean revert.
+Step 1 is the simplest source of that external ID; the step 4 API response and
+the current IAM role trust policy carry it too. Nothing in Datadog changed up to
+this point, so with it in hand this is a clean revert.
 
 After you apply, rollback means the same steps plus whatever the apply changed in
 Datadog, which is why step 5 is worth doing carefully.
@@ -531,7 +534,7 @@ In 4.x it is
 `datadog_integration_aws_account.core[0].auth_config.aws_auth_config_role.external_id`,
 with no index on the nested blocks.
 
-**Plan wants to destroy and recreate the integration** — the import in step 4 did
+**Plan wants to create the integration** — the import in step 4 did
 not land. Check `tofu state list` includes
 `module.datadog.datadog_integration_aws_account.core[0]`. Do not apply.
 
