@@ -3,9 +3,15 @@ resource "aws_lambda_permission" "allow-elblog-trigger" {
   count         = var.create_elb_logs_bucket ? 1 : 0
   statement_id  = "AllowExecutionFromELBLogBucket"
   action        = "lambda:InvokeFunction"
-  function_name = aws_cloudformation_stack.datadog-forwarder.outputs.DatadogForwarderArn
+  function_name = local.forwarder_arn
   principal     = "s3.amazonaws.com"
   source_arn    = aws_s3_bucket.elb_logs[0].arn
+
+  depends_on = [aws_cloudformation_stack.datadog-forwarder]
+
+  lifecycle {
+    replace_triggered_by = [aws_cloudformation_stack.datadog-forwarder.id]
+  }
 }
 
 # Tell S3 bucket to invoke DD lambda once an object is created/modified
@@ -14,11 +20,15 @@ resource "aws_s3_bucket_notification" "elblog-notification-dd-log" {
   bucket = aws_s3_bucket.elb_logs[0].id
 
   lambda_function {
-    lambda_function_arn = aws_cloudformation_stack.datadog-forwarder.outputs.DatadogForwarderArn
+    lambda_function_arn = local.forwarder_arn
     events              = ["s3:ObjectCreated:*"]
   }
 
-  depends_on = [datadog_aws_wif_intake_mapping.forwarder]
+  depends_on = [aws_lambda_permission.allow-elblog-trigger, time_sleep.intake_mapping_propagation]
+
+  lifecycle {
+    replace_triggered_by = [aws_cloudformation_stack.datadog-forwarder.id]
+  }
 }
 
 data "aws_caller_identity" "current" {}

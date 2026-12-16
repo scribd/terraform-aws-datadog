@@ -6,19 +6,24 @@
 | --- | --- | --- |
 | Datadog provider | `~> 4.0` | `~> 4.30` |
 | AWS provider | `>= 4.0` | `>= 5.13` |
+| Time provider | — | `>= 0.9` |
 | tofu/terraform | `>= 1.1.5` | `>= 1.2.0` |
 | `datadog_api_key` | required | optional with `forwarder_keyless` |
 
 ### Keeping the API key
 
 Bump the module and run `tofu init -upgrade` to take the Datadog provider to
-4.30 or later and the AWS provider to 5.13 or later. The module's plan moves the key secret and its version to `[0]`
+4.30 or later and the AWS provider to 5.13 or later, and to install the Time
+provider. With an open AWS constraint this can move the root to AWS 6.x, a
+major upgrade; cap it below 6.0 in the root to stay on 5.x. The module's own plan moves the key secret and its version to `[0]`
 addresses and changes nothing else.
 
 ### Moving an existing Forwarder to `forwarder_keyless`
 
-The Datadog provider's identity needs `workload_identity_federation_write`,
-and the AWS account must be integrated with Datadog. Forwarder templates before
+With the default `create_forwarder_intake_mapping`, the Datadog provider's
+identity needs `workload_identity_federation_read` and
+`workload_identity_federation_write`. The AWS account must be integrated with
+Datadog. Forwarder templates before
 5.4.21 cannot run keyless, and from the module's default 3.x template this
 crosses Forwarder 4.0 and 5.0; see Datadog's
 [upgrade notes](https://github.com/DataDog/datadog-serverless-functions/blob/master/aws/logs_monitoring/README.md#upgrade-to-a-new-version). From 5.0, `ExcludeAtMatch` matches the log message
@@ -29,12 +34,15 @@ an earlier 5.x apply records the order that keeps the key's secret until the
 stack stops reading it, and without one the secret is deleted first.
 
 1. Set `forwarder_keyless = true` and `dd_forwarder_template_version = "5.4.21"`
-   (or later) and keep `datadog_api_key`, then apply. The stack update and the
-   intake mapping land in the same apply; a Forwarder that starts before the
-   mapping takes effect falls back to the key.
-2. Wait a few minutes, invoke the Forwarder, and check its log for
-   `Obtained a Datadog API key through delegated auth`. If it logs
-   `Delegated auth failed, falling back` instead, it still depends on the key:
+   (or later) and keep `datadog_api_key`, then apply. The stack update lands
+   before the intake mapping, and when the module creates the mapping the apply
+   then waits ten minutes for Datadog to honour it; a Forwarder container that
+   starts in between falls back to the key and keeps it for its lifetime.
+2. Once the apply finishes (or ten minutes after you create the mapping
+   yourself), start fresh containers by changing the Forwarder function's
+   description and setting it back. In the log after the next `INIT_START`, a
+   successful exchange logs nothing at the template's default `WARN` level;
+   `Delegated auth failed, falling back` means it still depends on the key:
    fix that before going on.
 3. Remove `datadog_api_key`, then apply. The stack stops reading the module's
    key secret, and the module deletes it afterwards.

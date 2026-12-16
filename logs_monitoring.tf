@@ -1,4 +1,10 @@
 locals {
+  forwarder_function_name = "${local.stack_prefix}datadog-forwarder"
+  # Known at plan, unlike stack outputs. Replacing the stack drops the function's
+  # resource policy, so its users set replace_triggered_by on the stack. `name`
+  # works on AWS provider 5.x and 6.x; 6.x deprecates it for `region`.
+  forwarder_arn = "arn:aws:lambda:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:function:${local.forwarder_function_name}"
+
   forwarder_api_key_set = nonsensitive(var.datadog_api_key != null && var.datadog_api_key != "")
   # Known at plan for key-based callers even when the key itself is not.
   create_forwarder_api_key_secret = var.forwarder_keyless ? local.forwarder_api_key_set : true
@@ -9,6 +15,8 @@ locals {
     local.forwarder_template_version[0] * 1000000 + local.forwarder_template_version[1] * 1000 + local.forwarder_template_version[2]
   ) >= 5004021
 }
+
+data "aws_region" "current" {}
 
 data "datadog_current_user" "forwarder_org" {
   count = var.forwarder_keyless ? 1 : 0
@@ -22,7 +30,7 @@ resource "aws_cloudformation_stack" "datadog-forwarder" {
       DdTags         = "namespace:${var.namespace},env:${var.env}"
       DdSite         = var.dd_forwarder_dd_site
       ExcludeAtMatch = var.log_exclude_at_match
-      FunctionName   = "${local.stack_prefix}datadog-forwarder"
+      FunctionName   = local.forwarder_function_name
       MemorySize     = var.dd_forwarder_memory_size
     },
     local.create_forwarder_api_key_secret ? {
@@ -83,8 +91,6 @@ moved {
   to   = aws_secretsmanager_secret_version.datadog_api_key[0]
 }
 
-# Without a stored key the Forwarder cannot start until this mapping exists, so
-# the module's triggers and its Forwarder ARN output depend on it.
 resource "datadog_aws_wif_intake_mapping" "forwarder" {
   count       = var.forwarder_keyless && var.create_forwarder_intake_mapping ? 1 : 0
   arn_pattern = "arn:aws:sts::${data.aws_caller_identity.current.account_id}:assumed-role/${aws_cloudformation_stack.datadog-forwarder.outputs.ForwarderRoleName}/*"
@@ -97,5 +103,16 @@ resource "datadog_aws_wif_intake_mapping" "forwarder" {
     # replacement; the role only changes when the stack is replaced.
     ignore_changes       = [arn_pattern]
     replace_triggered_by = [aws_cloudformation_stack.datadog-forwarder.id]
+  }
+}
+
+# Datadog can take several minutes to honour a new mapping. New triggers wait for
+# it; existing ones keep invoking.
+resource "time_sleep" "intake_mapping_propagation" {
+  count           = length(datadog_aws_wif_intake_mapping.forwarder)
+  create_duration = "10m"
+
+  triggers = {
+    mapping_id = datadog_aws_wif_intake_mapping.forwarder[0].id
   }
 }

@@ -4,7 +4,15 @@ mock_provider "aws" {
       account_id = "123456789012"
     }
   }
+
+  mock_data "aws_region" {
+    defaults = {
+      name = "us-east-2"
+    }
+  }
 }
+
+mock_provider "time" {}
 
 mock_provider "datadog" {
   mock_data "datadog_current_user" {
@@ -18,7 +26,7 @@ override_resource {
   target = aws_cloudformation_stack.datadog-forwarder
   values = {
     outputs = {
-      DatadogForwarderArn = "arn:aws:lambda:us-east-2:123456789012:function:example-datadog-forwarder"
+      DatadogForwarderArn = "arn:aws:lambda:us-east-2:123456789012:function:example-stack-output-decoy"
       ForwarderRoleName   = "example-ForwarderRole-ABC123"
     }
   }
@@ -63,6 +71,18 @@ run "keyless_only_stores_no_key" {
     condition     = output.datadog_forwarder_role_name == "example-ForwarderRole-ABC123"
     error_message = "The role name output must come from the stack."
   }
+  assert {
+    condition     = time_sleep.intake_mapping_propagation[0].create_duration == "10m"
+    error_message = "The propagation wait must stay at ten minutes; tftest cannot assert the triggers' dependency on it."
+  }
+  assert {
+    condition = (
+      aws_cloudwatch_log_subscription_filter.test_lambdafunction_logfilter["/aws/lambda/example"].destination_arn == "arn:aws:lambda:us-east-2:123456789012:function:example-test-datadog-forwarder"
+      && output.datadog_logs_monitoring_lambda_function_name == "arn:aws:lambda:us-east-2:123456789012:function:example-test-datadog-forwarder"
+      && output.datadog_logs_monitoring_lambda_function_name != aws_cloudformation_stack.datadog-forwarder.outputs.DatadogForwarderArn
+    )
+    error_message = "Subscriptions and the output must use the plan-time Forwarder ARN, not the stack output."
+  }
 }
 
 run "keyless_mapping_managed_elsewhere" {
@@ -77,6 +97,10 @@ run "keyless_mapping_managed_elsewhere" {
   assert {
     condition     = length(datadog_aws_wif_intake_mapping.forwarder) == 0
     error_message = "create_forwarder_intake_mapping = false must leave the mapping to the caller."
+  }
+  assert {
+    condition     = length(time_sleep.intake_mapping_propagation) == 0
+    error_message = "Without a module-created mapping there is nothing to wait for."
   }
 }
 
