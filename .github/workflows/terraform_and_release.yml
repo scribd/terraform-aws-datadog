@@ -16,6 +16,7 @@ jobs:
 
       - run: tofu fmt -check -recursive
       - run: tofu init -backend=false
+      - run: tofu test
 
       - name: 'Inject provider configs for validate command'
         run: |

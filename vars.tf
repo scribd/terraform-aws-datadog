@@ -19,8 +19,20 @@ variable "cloudtrail_bucket_arn" {
   default     = ""
 }
 variable "datadog_api_key" {
-  description = "The API key for the datadog integration."
+  description = "The Datadog API key the Forwarder sends with. Required unless forwarder_keyless is true, in which case it is only the Forwarder's fallback when it cannot obtain a key at startup."
   type        = string
+  default     = null
+  sensitive   = true
+}
+variable "forwarder_keyless" {
+  description = "Authenticate the Forwarder through Datadog Workload Identity Federation instead of a stored API key. Requires dd_forwarder_template_version 5.4.21 or later, an AWS account integrated with Datadog, and an intake mapping for the Forwarder's execution role."
+  type        = bool
+  default     = false
+}
+variable "create_forwarder_intake_mapping" {
+  description = "When forwarder_keyless is true, create the Datadog intake mapping for the Forwarder's execution role. Set to false to manage it elsewhere, using the datadog_forwarder_role_name output."
+  type        = bool
+  default     = true
 }
 variable "namespace" {
   description = "The namespace tag to apply to all data sent to datadog"
