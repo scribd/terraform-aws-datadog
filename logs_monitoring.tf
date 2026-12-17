@@ -38,9 +38,12 @@ resource "aws_cloudformation_stack" "datadog-forwarder" {
       FunctionName   = local.forwarder_function_name
       MemorySize     = var.dd_forwarder_memory_size
     },
+    # Templates before 3.31.0 require DdApiKey, and CloudFormation reads every
+    # NoEcho value back as ****; sending that keeps plans clean without
+    # ignore_changes, which would stop a dropped key from leaving the stack.
     local.create_forwarder_api_key_secret ? {
       DdApiKeySecretArn = aws_secretsmanager_secret.datadog_api_key[0].arn
-      DdApiKey          = "dummy-value"
+      DdApiKey          = "****"
     } : {},
     var.forwarder_keyless ? {
       DdOrgUuid = data.datadog_current_user.forwarder_org[0].org_id
@@ -50,10 +53,6 @@ resource "aws_cloudformation_stack" "datadog-forwarder" {
   tags         = merge(local.default_tags, var.tags)
 
   lifecycle {
-    ignore_changes = [
-      parameters["DdApiKey"]
-    ]
-
     precondition {
       condition     = var.forwarder_keyless || local.forwarder_api_key_set
       error_message = "Set datadog_api_key, or set forwarder_keyless to true."

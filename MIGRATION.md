@@ -50,11 +50,16 @@ stack stops reading it, and without one the secret is deleted first.
 3. Remove `datadog_api_key`, then apply. The stack stops reading the module's
    key secret, and the module deletes it afterwards.
 
-The module ignores changes to `DdApiKey`, which CloudFormation reports masked,
-so after step 3 the stack keeps receiving `****` for it and the template stores
-that in a secret of its own. It is not a usable key, and the Forwarder does not
-read it while Workload Identity Federation works. A Forwarder created with
-`forwarder_keyless` and no key has neither.
+Step 3 also removes `DdApiKey` from the stack, so the template creates no key
+secret of its own and the Forwarder has no fallback: a container whose exchange
+fails at start cannot send until it is replaced. Do step 3 on a release after
+5.0.0-rc1, which kept sending a masked `DdApiKey` that 5.4.21 stores as an
+unusable fallback key. A stack that did step 3 on 5.0.0-rc1 is updated once on
+upgrade to drop it, which starts fresh Forwarder containers.
+
+If a later template change replaces the Forwarder's role, re-create the
+mapping with `tofu apply -replace` on the module's
+`datadog_aws_wif_intake_mapping.forwarder[0]`.
 
 ## 3.x to 4.x
 
