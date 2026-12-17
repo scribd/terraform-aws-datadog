@@ -4,7 +4,21 @@ mock_provider "aws" {
       account_id = "123456789012"
     }
   }
+
+  mock_data "aws_region" {
+    defaults = {
+      name = "us-east-2"
+    }
+  }
+
+  mock_data "aws_partition" {
+    defaults = {
+      partition = "aws"
+    }
+  }
 }
+
+mock_provider "time" {}
 
 mock_provider "datadog" {
   mock_data "datadog_current_user" {
@@ -33,9 +47,7 @@ run "api_key_only" {
   override_resource {
     target = aws_cloudformation_stack.datadog-forwarder
     values = {
-      outputs = {
-        DatadogForwarderArn = "arn:aws:lambda:us-east-2:123456789012:function:example-datadog-forwarder"
-      }
+      outputs = {}
     }
   }
 
@@ -55,6 +67,10 @@ run "api_key_only" {
     condition     = output.datadog_forwarder_role_name == null
     error_message = "Templates without a ForwarderRoleName output must give a null role name."
   }
+  assert {
+    condition     = length(time_sleep.intake_mapping_propagation) == 0
+    error_message = "Key-based callers must not wait for an intake mapping."
+  }
 }
 
 run "keyless_keeping_the_key" {
@@ -70,8 +86,7 @@ run "keyless_keeping_the_key" {
     target = aws_cloudformation_stack.datadog-forwarder
     values = {
       outputs = {
-        DatadogForwarderArn = "arn:aws:lambda:us-east-2:123456789012:function:example-datadog-forwarder"
-        ForwarderRoleName   = "example-ForwarderRole-ABC123"
+        ForwarderRoleName = "example-ForwarderRole-ABC123"
       }
     }
   }
@@ -102,8 +117,7 @@ run "keyless_after_dropping_the_key" {
     target = aws_cloudformation_stack.datadog-forwarder
     values = {
       outputs = {
-        DatadogForwarderArn = "arn:aws:lambda:us-east-2:123456789012:function:example-datadog-forwarder"
-        ForwarderRoleName   = "example-ForwarderRole-ABC123"
+        ForwarderRoleName = "example-ForwarderRole-ABC123"
       }
     }
   }

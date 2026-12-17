@@ -22,14 +22,10 @@ provider "aws" {
   region = var.aws_region
 }
 
-data "aws_caller_identity" "current" {}
-
 module "datadog" {
   source          = "scribd/datadog/aws"
-  version         = "~>4"
-  aws_region      = var.aws_region
+  version         = "~> 5.0"
   datadog_api_key = var.dd_api_key
-  aws_account_id  = data.aws_caller_identity.current.account_id
 
   cloudtrail_bucket_id  = "S3_BUCKET_ID"
   cloudtrail_bucket_arn = "S3_BUCKET_ARN"

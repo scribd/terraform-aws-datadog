@@ -24,9 +24,8 @@ provider "aws" {
 
 module "datadog" {
   source                         = "scribd/datadog/aws"
-  version                        = "~>4"
+  version                        = "~> 5.0"
   datadog_api_key                = var.dd_api_key
-  aws_region                     = var.aws_region
   create_elb_logs_bucket         = false
   enable_datadog_aws_integration = false
   cloudwatch_log_groups          = ["cloudwatch_log_group_1", "cloudwatch_log_group_2"]

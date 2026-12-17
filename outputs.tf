@@ -1,6 +1,6 @@
 output "datadog_logs_monitoring_lambda_function_name" {
-  value      = aws_cloudformation_stack.datadog-forwarder.outputs.DatadogForwarderArn
-  depends_on = [datadog_aws_wif_intake_mapping.forwarder]
+  value      = local.forwarder_arn
+  depends_on = [aws_cloudformation_stack.datadog-forwarder, time_sleep.intake_mapping_propagation]
 }
 output "datadog_iam_role" {
   value = var.enable_datadog_aws_integration ? aws_iam_role.datadog-integration[0].name : ""
