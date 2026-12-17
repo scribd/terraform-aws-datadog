@@ -10,6 +10,12 @@ mock_provider "aws" {
       name = "us-east-2"
     }
   }
+
+  mock_data "aws_partition" {
+    defaults = {
+      partition = "aws"
+    }
+  }
 }
 
 mock_provider "time" {}
@@ -58,6 +64,10 @@ run "keyless_only_stores_no_key" {
       && !contains(keys(aws_cloudformation_stack.datadog-forwarder.parameters), "DdApiKey")
     )
     error_message = "Keyless without a key must pass no key parameters, so the template creates no secret."
+  }
+  assert {
+    condition     = aws_cloudformation_stack.datadog-forwarder.template_url == "https://datadog-cloudformation-template.s3.amazonaws.com/aws/forwarder/5.4.21.yaml"
+    error_message = "Commercial stacks must load Datadog's commercial template."
   }
   assert {
     condition     = aws_cloudformation_stack.datadog-forwarder.parameters["DdOrgUuid"] == "00000000-0000-0000-0000-000000000000"
@@ -153,4 +163,101 @@ run "keyless_with_key_and_mapping_elsewhere" {
     )
     error_message = "The fallback key must reach the stack alongside DdOrgUuid."
   }
+}
+
+run "govcloud_arns_follow_partition" {
+  command = apply
+
+  variables {
+    datadog_api_key = "0123456789abcdef0123456789abcdef"
+    aws_region      = "us-gov-west-1"
+    aws_account_id  = "123456789012"
+  }
+
+  override_data {
+    target = data.aws_partition.current
+    values = {
+      partition = "aws-us-gov"
+    }
+  }
+
+  override_data {
+    target = data.aws_region.current
+    values = {
+      name = "us-gov-west-1"
+    }
+  }
+
+  assert {
+    condition = (
+      output.datadog_logs_monitoring_lambda_function_name == "arn:aws-us-gov:lambda:us-gov-west-1:123456789012:function:example-test-datadog-forwarder"
+      && aws_lambda_permission.allow_cloudwatch_logs_to_call_dd_lambda_handler["/aws/lambda/example"].source_arn == "arn:aws-us-gov:logs:us-gov-west-1:123456789012:log-group:/aws/lambda/example:*"
+      && alltrue([for r in data.aws_iam_policy_document.elb_logs.statement[0].resources : startswith(r, "arn:aws-us-gov:s3:::")])
+    )
+    error_message = "Every ARN the module builds must carry the provider's partition."
+  }
+  assert {
+    condition     = aws_cloudformation_stack.datadog-forwarder.template_url == "https://datadog-cloudformation-template-us-gov.s3.us-gov-west-1.amazonaws.com/aws/forwarder/3.100.0.yaml"
+    error_message = "GovCloud stacks must load Datadog's GovCloud template."
+  }
+}
+
+run "govcloud_prefix_permissions_follow_partition" {
+  command = plan
+
+  variables {
+    datadog_api_key    = "0123456789abcdef0123456789abcdef"
+    aws_region         = "us-gov-west-1"
+    aws_account_id     = "123456789012"
+    log_group_prefixes = ["/aws/lambda/example"]
+  }
+
+  override_data {
+    target = data.aws_partition.current
+    values = {
+      partition = "aws-us-gov"
+    }
+  }
+
+  assert {
+    condition     = aws_lambda_permission.allow_cloudwatch_logs_to_call_dd_lambda_handler["/aws/lambda/example"].source_arn == "arn:aws-us-gov:logs:us-gov-west-1:123456789012:log-group:/aws/lambda/example*"
+    error_message = "Prefix permissions must carry the provider's partition."
+  }
+}
+
+run "integration_rejects_non_commercial_partition" {
+  command = plan
+
+  variables {
+    enable_datadog_aws_integration = true
+    aws_account_id                 = "123456789012"
+    datadog_api_key                = "0123456789abcdef0123456789abcdef"
+  }
+
+  override_data {
+    target = data.aws_partition.current
+    values = {
+      partition = "aws-us-gov"
+    }
+  }
+
+  expect_failures = [datadog_integration_aws_account.core]
+}
+
+run "keyless_rejects_non_commercial_partition" {
+  command = plan
+
+  variables {
+    forwarder_keyless             = true
+    dd_forwarder_template_version = "5.4.21"
+  }
+
+  override_data {
+    target = data.aws_partition.current
+    values = {
+      partition = "aws-us-gov"
+    }
+  }
+
+  expect_failures = [aws_cloudformation_stack.datadog-forwarder]
 }

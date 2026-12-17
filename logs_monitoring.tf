@@ -3,7 +3,10 @@ locals {
   # Known at plan, unlike stack outputs. Replacing the stack drops the function's
   # resource policy, so its users set replace_triggered_by on the stack. `name`
   # works on AWS provider 5.x and 6.x; 6.x deprecates it for `region`.
-  forwarder_arn = "arn:aws:lambda:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:function:${local.forwarder_function_name}"
+  forwarder_arn = "arn:${data.aws_partition.current.partition}:lambda:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:function:${local.forwarder_function_name}"
+
+  # Datadog publishes GovCloud templates from a separate bucket.
+  forwarder_template_base_url = data.aws_partition.current.partition == "aws-us-gov" ? "https://datadog-cloudformation-template-us-gov.s3.us-gov-west-1.amazonaws.com" : "https://datadog-cloudformation-template.s3.amazonaws.com"
 
   forwarder_api_key_set = nonsensitive(var.datadog_api_key != null && var.datadog_api_key != "")
   # Known at plan for key-based callers even when the key itself is not.
@@ -17,6 +20,8 @@ locals {
 }
 
 data "aws_region" "current" {}
+
+data "aws_partition" "current" {}
 
 data "datadog_current_user" "forwarder_org" {
   count = var.forwarder_keyless ? 1 : 0
@@ -41,7 +46,7 @@ resource "aws_cloudformation_stack" "datadog-forwarder" {
       DdOrgUuid = data.datadog_current_user.forwarder_org[0].org_id
     } : {},
   )
-  template_url = "https://datadog-cloudformation-template.s3.amazonaws.com/aws/forwarder/${var.dd_forwarder_template_version}.yaml"
+  template_url = "${local.forwarder_template_base_url}/aws/forwarder/${var.dd_forwarder_template_version}.yaml"
   tags         = merge(local.default_tags, var.tags)
 
   lifecycle {
@@ -57,6 +62,11 @@ resource "aws_cloudformation_stack" "datadog-forwarder" {
     precondition {
       condition     = !var.forwarder_keyless || local.forwarder_supports_keyless
       error_message = "forwarder_keyless needs dd_forwarder_template_version 5.4.21 or later, as MAJOR.MINOR.PATCH."
+    }
+
+    precondition {
+      condition     = !var.forwarder_keyless || data.aws_partition.current.partition == "aws"
+      error_message = "forwarder_keyless supports only the aws partition: Datadog intake mappings accept only arn:aws: callers."
     }
   }
 }
@@ -93,7 +103,7 @@ moved {
 
 resource "datadog_aws_wif_intake_mapping" "forwarder" {
   count       = var.forwarder_keyless && var.create_forwarder_intake_mapping ? 1 : 0
-  arn_pattern = "arn:aws:sts::${data.aws_caller_identity.current.account_id}:assumed-role/${aws_cloudformation_stack.datadog-forwarder.outputs.ForwarderRoleName}/*"
+  arn_pattern = "arn:${data.aws_partition.current.partition}:sts::${data.aws_caller_identity.current.account_id}:assumed-role/${aws_cloudformation_stack.datadog-forwarder.outputs.ForwarderRoleName}/*"
 
   # Datadog verifies the caller through the account's AWS integration.
   depends_on = [datadog_integration_aws_account.core]

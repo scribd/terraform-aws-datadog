@@ -3,9 +3,7 @@
 resource "datadog_integration_aws_account" "core" {
   count          = var.enable_datadog_aws_integration ? 1 : 0
   aws_account_id = var.aws_account_id
-  # Commercial partition only: the trust policy below pins arn:aws: and Datadog's
-  # US integration account, neither of which is valid in aws-cn or aws-us-gov.
-  aws_partition = "aws"
+  aws_partition  = "aws"
 
   account_tags = [
     "Namespace:${var.namespace}",
@@ -63,6 +61,13 @@ resource "datadog_integration_aws_account" "core" {
     xray_services {
       include_all  = var.xray_include_all ? true : null
       include_only = length(var.xray_services) > 0 ? var.xray_services : null
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = data.aws_partition.current.partition == "aws"
+      error_message = "enable_datadog_aws_integration supports only the aws partition: its role trusts Datadog's commercial AWS account. Set it to false outside the aws partition."
     }
   }
 }

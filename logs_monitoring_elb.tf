@@ -48,8 +48,8 @@ data "aws_iam_policy_document" "elb_logs" {
       "s3:PutObject"
     ]
     resources = [
-      "arn:aws:s3:::${local.elb_logs_s3_bucket}/AWSLogs/${data.aws_caller_identity.current.account_id}/*",
-      "arn:aws:s3:::${local.elb_logs_s3_bucket}/*/AWSLogs/${data.aws_caller_identity.current.account_id}/*",
+      "arn:${data.aws_partition.current.partition}:s3:::${local.elb_logs_s3_bucket}/AWSLogs/${data.aws_caller_identity.current.account_id}/*",
+      "arn:${data.aws_partition.current.partition}:s3:::${local.elb_logs_s3_bucket}/*/AWSLogs/${data.aws_caller_identity.current.account_id}/*",
     ]
     principals {
       type        = "Service"

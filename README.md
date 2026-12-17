@@ -149,6 +149,11 @@ When using this module, please be sure to [pin to a compatible version](https://
   below 6.0 in the root to stay on 5.x); tofu/terraform must be `>= 1.2.0`.
 - A Forwarder that keeps its API key needs nothing else: `moved` blocks shift
   the key secret to new addresses, so the plan replaces nothing.
+- ARNs take their partition from the provider, and `aws-us-gov` stacks load
+  Datadog's GovCloud template, so a key-based Forwarder and its log
+  subscriptions plan there. That bucket serves `latest` publicly; pinned
+  versions may be refused. `enable_datadog_aws_integration` and
+  `forwarder_keyless` stay commercial-only and fail at plan elsewhere.
 - Going keyless is opt-in through `forwarder_keyless`; see the table under
   [Usage](#usage) for what each combination needs.
 - To move an existing Forwarder to keyless, follow

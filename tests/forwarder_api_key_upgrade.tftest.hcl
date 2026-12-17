@@ -10,6 +10,12 @@ mock_provider "aws" {
       name = "us-east-2"
     }
   }
+
+  mock_data "aws_partition" {
+    defaults = {
+      partition = "aws"
+    }
+  }
 }
 
 mock_provider "time" {}
