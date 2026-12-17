@@ -56,8 +56,8 @@ run "api_key_only" {
     error_message = "The stack must read the key from the module's secret."
   }
   assert {
-    condition     = aws_cloudformation_stack.datadog-forwarder.parameters["DdApiKey"] == "dummy-value"
-    error_message = "Templates before 5.x require DdApiKey, so it must still be passed."
+    condition     = aws_cloudformation_stack.datadog-forwarder.parameters["DdApiKey"] == "****"
+    error_message = "DdApiKey must be the masked value CloudFormation reads back, so plans stay clean and old templates still get one."
   }
   assert {
     condition     = !contains(keys(aws_cloudformation_stack.datadog-forwarder.parameters), "DdOrgUuid") && length(datadog_aws_wif_intake_mapping.forwarder) == 0
@@ -127,7 +127,7 @@ run "keyless_after_dropping_the_key" {
     error_message = "Dropping the key must remove the module's secret and the stack's reference to it."
   }
   assert {
-    condition     = contains(keys(aws_cloudformation_stack.datadog-forwarder.parameters), "DdApiKey")
-    error_message = "DdApiKey is ignored, so a stack that had a key keeps it (documented in MIGRATION.md)."
+    condition     = !contains(keys(aws_cloudformation_stack.datadog-forwarder.parameters), "DdApiKey")
+    error_message = "Dropping the key must remove DdApiKey too, or 5.4.21 stores it as a fallback key of its own."
   }
 }
