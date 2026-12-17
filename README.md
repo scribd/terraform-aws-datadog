@@ -24,8 +24,7 @@ There are two main components:
 ```
 module "datadog" {
   source                = "scribd/datadog/aws"
-  version               = "~>4"
-  aws_account_id        = data.aws_caller_identity.current.account_id
+  version               = "~> 5.0"
   datadog_api_key       = var.datadog_api_key
   env                   = "prod"
   namespace             = "team_foo"
@@ -59,7 +58,7 @@ Creating this module in multiple terraform stacks will cause conflicts.
 ```
 module "datadog" {
   source                         = "scribd/datadog/aws"
-  version                        = "~>4"
+  version                        = "~> 5.0"
   datadog_api_key                = var.datadog_api_key
   create_elb_logs_bucket         = false
   enable_datadog_aws_integration = false
@@ -82,7 +81,7 @@ Cloudwatch log sync are namspaced by module.
 ```
 module "datadog" {
   source                         = "scribd/datadog/aws"
-  version                        = "~>5"
+  version                        = "~> 5.0"
   forwarder_keyless              = true
   dd_forwarder_template_version  = "5.4.21"
   create_elb_logs_bucket         = false
@@ -148,12 +147,17 @@ When using this module, please be sure to [pin to a compatible version](https://
   `>= 5.13` and Time `>= 0.9`, which apply to the whole root module (cap AWS
   below 6.0 in the root to stay on 5.x); tofu/terraform must be `>= 1.2.0`.
 - A Forwarder that keeps its API key needs nothing else: `moved` blocks shift
-  the key secret to new addresses, so the plan replaces nothing.
+  the key secret to new addresses.
 - ARNs take their partition from the provider, and `aws-us-gov` stacks load
   Datadog's GovCloud template, so a key-based Forwarder and its log
   subscriptions plan there. That bucket serves `latest` publicly; pinned
   versions may be refused. `enable_datadog_aws_integration` and
   `forwarder_keyless` stay commercial-only and fail at plan elsewhere.
+- `aws_region` and `aws_account_id` are ignored: region and account come from
+  the provider. Log-group permissions are replaced once unless both inputs
+  already matched it; a replaced one never matched a log group, so delivery is
+  unaffected. Leaving `aws_account_id` unset with the integration enabled no
+  longer fails the plan.
 - Going keyless is opt-in through `forwarder_keyless`; see the table under
   [Usage](#usage) for what each combination needs.
 - To move an existing Forwarder to keyless, follow

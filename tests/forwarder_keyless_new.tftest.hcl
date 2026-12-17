@@ -16,6 +16,12 @@ mock_provider "aws" {
       partition = "aws"
     }
   }
+
+  mock_resource "aws_iam_policy" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:policy/example"
+    }
+  }
 }
 
 mock_provider "time" {}
@@ -52,6 +58,8 @@ run "keyless_only_stores_no_key" {
   variables {
     forwarder_keyless             = true
     dd_forwarder_template_version = "5.4.21"
+    aws_region                    = "eu-west-1"
+    aws_account_id                = "000000000000"
   }
 
   assert {
@@ -92,6 +100,13 @@ run "keyless_only_stores_no_key" {
       && output.datadog_logs_monitoring_lambda_function_name != aws_cloudformation_stack.datadog-forwarder.outputs.DatadogForwarderArn
     )
     error_message = "Subscriptions and the output must use the plan-time Forwarder ARN, not the stack output."
+  }
+  assert {
+    condition = (
+      aws_lambda_permission.allow_cloudwatch_logs_to_call_dd_lambda_handler["/aws/lambda/example"].source_arn == "arn:aws:logs:us-east-2:123456789012:log-group:/aws/lambda/example:*"
+      && aws_lambda_permission.allow_cloudwatch_logs_to_call_dd_lambda_handler["/aws/lambda/example"].principal == "logs.us-east-2.amazonaws.com"
+    )
+    error_message = "Log permissions must take region and account from the provider, not the aws_region and aws_account_id inputs."
   }
 }
 
@@ -170,8 +185,6 @@ run "govcloud_arns_follow_partition" {
 
   variables {
     datadog_api_key = "0123456789abcdef0123456789abcdef"
-    aws_region      = "us-gov-west-1"
-    aws_account_id  = "123456789012"
   }
 
   override_data {
@@ -192,6 +205,7 @@ run "govcloud_arns_follow_partition" {
     condition = (
       output.datadog_logs_monitoring_lambda_function_name == "arn:aws-us-gov:lambda:us-gov-west-1:123456789012:function:example-test-datadog-forwarder"
       && aws_lambda_permission.allow_cloudwatch_logs_to_call_dd_lambda_handler["/aws/lambda/example"].source_arn == "arn:aws-us-gov:logs:us-gov-west-1:123456789012:log-group:/aws/lambda/example:*"
+      && aws_lambda_permission.allow_cloudwatch_logs_to_call_dd_lambda_handler["/aws/lambda/example"].principal == "logs.us-gov-west-1.amazonaws.com"
       && alltrue([for r in data.aws_iam_policy_document.elb_logs.statement[0].resources : startswith(r, "arn:aws-us-gov:s3:::")])
     )
     error_message = "Every ARN the module builds must carry the provider's partition."
@@ -207,8 +221,6 @@ run "govcloud_prefix_permissions_follow_partition" {
 
   variables {
     datadog_api_key    = "0123456789abcdef0123456789abcdef"
-    aws_region         = "us-gov-west-1"
-    aws_account_id     = "123456789012"
     log_group_prefixes = ["/aws/lambda/example"]
   }
 
@@ -216,6 +228,13 @@ run "govcloud_prefix_permissions_follow_partition" {
     target = data.aws_partition.current
     values = {
       partition = "aws-us-gov"
+    }
+  }
+
+  override_data {
+    target = data.aws_region.current
+    values = {
+      name = "us-gov-west-1"
     }
   }
 
@@ -230,7 +249,6 @@ run "integration_rejects_non_commercial_partition" {
 
   variables {
     enable_datadog_aws_integration = true
-    aws_account_id                 = "123456789012"
     datadog_api_key                = "0123456789abcdef0123456789abcdef"
   }
 
@@ -260,4 +278,19 @@ run "keyless_rejects_non_commercial_partition" {
   }
 
   expect_failures = [aws_cloudformation_stack.datadog-forwarder]
+}
+
+run "integration_uses_provider_account" {
+  command = plan
+
+  variables {
+    enable_datadog_aws_integration = true
+    datadog_api_key                = "0123456789abcdef0123456789abcdef"
+    aws_account_id                 = "000000000000"
+  }
+
+  assert {
+    condition     = datadog_integration_aws_account.core[0].aws_account_id == "123456789012"
+    error_message = "The integration must use the provider's account, not the aws_account_id input."
+  }
 }

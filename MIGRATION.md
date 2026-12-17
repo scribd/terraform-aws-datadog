@@ -16,7 +16,10 @@ Bump the module and run `tofu init -upgrade` to take the Datadog provider to
 4.30 or later and the AWS provider to 5.13 or later, and to install the Time
 provider. With an open AWS constraint this can move the root to AWS 6.x, a
 major upgrade; cap it below 6.0 in the root to stay on 5.x. The module's own plan moves the key secret and its version to `[0]`
-addresses and changes nothing else.
+addresses, and replaces the log-group permissions unless `aws_account_id` and
+`aws_region` already matched the provider. Both inputs are now ignored; if
+`aws_account_id` differed from the provider's account, the integration is
+updated in place to the provider's account, keeping its external ID.
 
 ### Moving an existing Forwarder to `forwarder_keyless`
 
@@ -534,8 +537,9 @@ tofu apply -replace='module.datadog.datadog_integration_aws_account.core[0]'
 pair: `metrics_namespace_include_only` with `metrics_namespace_exclude_only`, or
 `xray_include_all` with `xray_services`. Drop one.
 
-**`invalid aws_account_id`** — `aws_account_id` is unset or not 12 digits while
-the integration is enabled.
+**`invalid aws_account_id`** — `aws_account_id` is not 12 digits while the
+integration is enabled. On 4.x, leaving it unset fails the same way; 5.x
+ignores the input and uses the provider's account.
 
 **`Unsupported attribute` on `external_id`** — you are referencing the 3.x path.
 In 4.x it is

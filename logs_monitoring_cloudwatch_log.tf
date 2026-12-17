@@ -18,10 +18,10 @@ resource "aws_lambda_permission" "allow_cloudwatch_logs_to_call_dd_lambda_handle
   statement_id  = "${substr(replace(replace(each.value, "/aws/lambda", ""), "/", "_"), 1, 67)}-CW"
   action        = "lambda:InvokeFunction"
   function_name = local.forwarder_arn
-  principal     = "logs.${var.aws_region}.amazonaws.com"
+  principal     = "logs.${data.aws_region.current.name}.amazonaws.com"
   source_arn = (length(var.log_group_prefixes) > 0 ?
-    "arn:${data.aws_partition.current.partition}:logs:${var.aws_region}:${var.aws_account_id}:log-group:${each.value}*" :
-  "arn:${data.aws_partition.current.partition}:logs:${var.aws_region}:${var.aws_account_id}:log-group:${each.value}:*")
+    "arn:${data.aws_partition.current.partition}:logs:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:log-group:${each.value}*" :
+  "arn:${data.aws_partition.current.partition}:logs:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:log-group:${each.value}:*")
 
   depends_on = [aws_cloudformation_stack.datadog-forwarder]
 

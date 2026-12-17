@@ -2,7 +2,7 @@
 
 resource "datadog_integration_aws_account" "core" {
   count          = var.enable_datadog_aws_integration ? 1 : 0
-  aws_account_id = var.aws_account_id
+  aws_account_id = data.aws_caller_identity.current.account_id
   aws_partition  = "aws"
 
   account_tags = [

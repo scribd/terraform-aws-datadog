@@ -1,10 +1,10 @@
 variable "aws_account_id" {
-  description = "The ID of the AWS account to create the integration for"
+  description = "Ignored: the account comes from the AWS provider."
   type        = string
-  default     = "" # only needed if enable_datadog_aws_integration is set to true
+  default     = ""
 }
 variable "aws_region" {
-  description = "AWS Region"
+  description = "Ignored: the region comes from the AWS provider."
   type        = string
   default     = "us-east-2"
 }
