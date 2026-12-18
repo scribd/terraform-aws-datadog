@@ -115,11 +115,11 @@ resource "datadog_aws_wif_intake_mapping" "forwarder" {
   }
 }
 
-# Datadog can take several minutes to honour a new mapping. New triggers wait for
-# it; existing ones keep invoking.
+# Only a Forwarder without a fallback key needs Datadog to honour the mapping before
+# new triggers invoke it. create_duration updates in place without sleeping.
 resource "time_sleep" "intake_mapping_propagation" {
   count           = length(datadog_aws_wif_intake_mapping.forwarder)
-  create_duration = "10m"
+  create_duration = local.forwarder_api_key_set ? "0s" : "10m"
 
   triggers = {
     mapping_id = datadog_aws_wif_intake_mapping.forwarder[0].id

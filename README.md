@@ -119,10 +119,12 @@ intake mapping for the Forwarder's role.
   permissions, and it must cover
   `arn:aws:sts::<account-id>:assumed-role/<datadog_forwarder_role_name>/*`.
   Until it exists, a Forwarder without a fallback key cannot start.
-- When the module creates the mapping, new log subscriptions and S3 triggers
-  wait ten minutes after it, since Datadog can take several minutes to honour a
-  new one. Existing triggers keep invoking, so a Forwarder container that
-  starts sooner falls back to its key, or fails to start without one.
+- When the module creates the mapping and no fallback key is set, new log
+  subscriptions and S3 triggers wait ten minutes after it, since Datadog can
+  take several minutes to honour a new one; existing triggers keep invoking,
+  and a container that starts in that window fails to start. With a fallback
+  key nothing waits, and a container that starts before Datadog honours the
+  mapping sends with the key until it is replaced.
 - `enable_datadog_aws_integration` needs the same Datadog access as in 4.x; it
   is one way to meet the integration requirement above.
 

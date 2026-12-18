@@ -18,8 +18,6 @@ mock_provider "aws" {
   }
 }
 
-mock_provider "time" {}
-
 mock_provider "datadog" {
   mock_data "datadog_current_user" {
     defaults = {
@@ -103,6 +101,10 @@ run "keyless_keeping_the_key" {
     condition     = length(datadog_aws_wif_intake_mapping.forwarder) == 1
     error_message = "Keyless with a fallback key still needs the intake mapping."
   }
+  assert {
+    condition     = time_sleep.intake_mapping_propagation[0].create_duration == "0s"
+    error_message = "With a fallback key, the apply must not wait for the mapping."
+  }
 }
 
 run "keyless_after_dropping_the_key" {
@@ -129,5 +131,9 @@ run "keyless_after_dropping_the_key" {
   assert {
     condition     = !contains(keys(aws_cloudformation_stack.datadog-forwarder.parameters), "DdApiKey")
     error_message = "Dropping the key must remove DdApiKey too, or 5.4.21 stores it as a fallback key of its own."
+  }
+  assert {
+    condition     = time_sleep.intake_mapping_propagation[0].create_duration == "10m"
+    error_message = "Dropping the key must set the ten-minute wait, updated in place without sleeping."
   }
 }
