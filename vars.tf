@@ -35,7 +35,7 @@ variable "create_forwarder_intake_mapping" {
   default     = true
 }
 variable "forwarder_restrict_resource_access" {
-  description = "Scope the Forwarder role's SQS, S3 and KMS grants, which the template otherwise gives on every resource: no queues, only the ELB and CloudTrail buckets this module wires to it, and no keys, plus anything in forwarder_sqs_queue_arns, forwarder_s3_bucket_arns and forwarder_kms_key_arns. Needs dd_forwarder_template_version 5.3.0 or later."
+  description = "Scope the Forwarder role's SQS, S3 and KMS grants, which the template otherwise gives on every resource: no queues, only the ELB and CloudTrail buckets this module wires to it, and no keys, plus anything in forwarder_sqs_queue_arns, forwarder_s3_bucket_arns and forwarder_kms_key_arns. Buckets Datadog subscribes through logs_sources, and a CloudTrail bucket's customer-managed KMS key, must be listed. Needs dd_forwarder_template_version 5.3.0 or later."
   type        = bool
   default     = false
 }
@@ -45,12 +45,12 @@ variable "forwarder_sqs_queue_arns" {
   default     = []
 }
 variable "forwarder_s3_bucket_arns" {
-  description = "S3 buckets the Forwarder may read log objects from. Setting any scopes the S3 grant to them and the ELB and CloudTrail buckets this module wires to it. Needs dd_forwarder_template_version 5.3.0 or later."
+  description = "S3 bucket ARNs, without /*, the Forwarder may read log objects from. Setting any scopes the S3 grant to them and the ELB and CloudTrail buckets this module wires to it. Needs dd_forwarder_template_version 5.3.0 or later."
   type        = list(string)
   default     = []
 }
 variable "forwarder_kms_key_arns" {
-  description = "KMS keys the Forwarder may decrypt SSE-KMS log objects with. Setting any scopes the KMS grant to them. Needs dd_forwarder_template_version 5.1.0 or later."
+  description = "Customer-managed KMS keys the Forwarder may decrypt with, for encrypted S3 log objects or SQS queues. Setting any scopes the KMS grant to them. Needs dd_forwarder_template_version 5.1.0 or later."
   type        = list(string)
   default     = []
 }
