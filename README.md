@@ -126,6 +126,29 @@ intake mapping for the Forwarder's role.
 - `enable_datadog_aws_integration` needs the same Datadog access as in 4.x; it
   is one way to meet the integration requirement above.
 
+### Scoping the Forwarder's role
+
+Datadog's template gives the Forwarder's execution role `sqs:ReceiveMessage`,
+`sqs:DeleteMessage` and `sqs:GetQueueAttributes` (from template 5.3.0),
+`s3:GetObject` and `kms:Decrypt` on every resource in the account. The module
+leaves those grants as they are unless you opt in:
+
+| Input | SQS | S3 | KMS |
+| --- | --- | --- | --- |
+| nothing set (default) | every queue | every bucket | every key |
+| `forwarder_restrict_resource_access = true` | none | the ELB and CloudTrail buckets the module wires to the Forwarder | none |
+| `forwarder_sqs_queue_arns`, `forwarder_s3_bucket_arns`, `forwarder_kms_key_arns` | the listed queues | the listed buckets plus the module's ELB and CloudTrail buckets | the listed keys |
+
+- A Forwarder that reads only CloudWatch log subscriptions needs none of these
+  grants. One that reads S3 log objects needs `s3:GetObject` on those buckets,
+  and `kms:Decrypt` only for SSE-KMS objects.
+- List any bucket another configuration subscribes to the Forwarder, and any
+  queue it polls, before restricting; an unlisted source fails with
+  `AccessDenied` and its logs are not forwarded.
+- Restricting, or listing queues or buckets, needs template 5.3.0 or later;
+  listing keys needs 5.1.0 or later. The template's own cache bucket and
+  failed-event queue keep their separate grants.
+
 ## Module Versions
 
 | Module | tofu/terraform | AWS provider | Datadog provider |

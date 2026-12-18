@@ -34,6 +34,26 @@ variable "create_forwarder_intake_mapping" {
   type        = bool
   default     = true
 }
+variable "forwarder_restrict_resource_access" {
+  description = "Scope the Forwarder role's SQS, S3 and KMS grants, which the template otherwise gives on every resource: no queues, only the ELB and CloudTrail buckets this module wires to it, and no keys, plus anything in forwarder_sqs_queue_arns, forwarder_s3_bucket_arns and forwarder_kms_key_arns. Needs dd_forwarder_template_version 5.3.0 or later."
+  type        = bool
+  default     = false
+}
+variable "forwarder_sqs_queue_arns" {
+  description = "SQS queues the Forwarder may poll. Setting any scopes the SQS grant to them. Needs dd_forwarder_template_version 5.3.0 or later."
+  type        = list(string)
+  default     = []
+}
+variable "forwarder_s3_bucket_arns" {
+  description = "S3 buckets the Forwarder may read log objects from. Setting any scopes the S3 grant to them and the ELB and CloudTrail buckets this module wires to it. Needs dd_forwarder_template_version 5.3.0 or later."
+  type        = list(string)
+  default     = []
+}
+variable "forwarder_kms_key_arns" {
+  description = "KMS keys the Forwarder may decrypt SSE-KMS log objects with. Setting any scopes the KMS grant to them. Needs dd_forwarder_template_version 5.1.0 or later."
+  type        = list(string)
+  default     = []
+}
 variable "namespace" {
   description = "The namespace tag to apply to all data sent to datadog"
   type        = string
