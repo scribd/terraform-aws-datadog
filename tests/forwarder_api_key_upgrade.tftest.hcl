@@ -18,8 +18,6 @@ mock_provider "aws" {
   }
 }
 
-mock_provider "time" {}
-
 mock_provider "datadog" {
   mock_data "datadog_current_user" {
     defaults = {
@@ -136,6 +134,6 @@ run "keyless_after_dropping_the_key" {
   }
   assert {
     condition     = time_sleep.intake_mapping_propagation[0].create_duration == "10m"
-    error_message = "Without a fallback key, the propagation wait must be ten minutes."
+    error_message = "Dropping the key must set the ten-minute wait, updated in place without sleeping."
   }
 }

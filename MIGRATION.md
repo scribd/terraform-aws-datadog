@@ -38,10 +38,11 @@ stack stops reading it, and without one the secret is deleted first.
 
 1. Set `forwarder_keyless = true` and `dd_forwarder_template_version = "5.4.21"`
    (or later) and keep `datadog_api_key`, then apply. The stack update lands
-   before the intake mapping, and with the key kept the apply does not wait for
-   Datadog to honour the mapping; a Forwarder container that starts before it
-   does falls back to the key and keeps it for its lifetime.
-2. Ten minutes after the mapping is created, start fresh containers by changing the Forwarder function's
+   before the intake mapping, and the apply does not wait for Datadog to honour
+   the mapping; a Forwarder container that starts before Datadog honours it
+   falls back to the key and keeps it for its lifetime.
+2. Ten minutes after the apply that creates the mapping, or after you create it
+   yourself, start fresh containers by changing the Forwarder function's
    description and setting it back. In the log after the next `INIT_START`, a
    successful exchange logs nothing at the template's default `WARN` level;
    `Delegated auth failed, falling back` means it still depends on the key:
@@ -51,10 +52,11 @@ stack stops reading it, and without one the secret is deleted first.
 
 Step 3 also removes `DdApiKey` from the stack, so the template creates no key
 secret of its own and the Forwarder has no fallback: a container whose exchange
-fails at start raises, and Lambda retries the invocation. Do step 3 on a release after
-5.0.0-rc1, which kept sending a masked `DdApiKey` that 5.4.21 stores as an
-unusable fallback key. A stack that did step 3 on 5.0.0-rc1 is updated once on
-upgrade to drop it, which starts fresh Forwarder containers.
+fails at start raises, and Lambda retries each event twice over about three
+minutes and then drops it. Do step 3 on a release after 5.0.0-rc1, which kept
+sending a masked `DdApiKey` that 5.4.21 stores as an unusable fallback key. A
+stack that did step 3 on 5.0.0-rc1 is updated once on upgrade to drop it, which
+starts fresh Forwarder containers.
 
 If a later template change replaces the Forwarder's role, re-create the
 mapping with `tofu apply -replace` on the module's
